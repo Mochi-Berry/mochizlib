@@ -196,7 +196,13 @@ static int inflate_full(const unsigned char *in, size_t in_len,
         rc = zapi.uncompress2(dest, &produced, in, &src_len);
         if (rc == 0) { *out = dest; *out_len = (size_t)produced; return 0; }
         if (rc == -5 && cap < 64u * 1024u * 1024u) { free(dest); cap *= 2; continue; }
-        if (rc == -3 && accept_bad_adler && produced > 0) { *out = dest; *out_len = (size_t)produced; return 0; }
+        /* accept_bad_adler: the raw/gunzip paths wrap the payload with a
+         * synthetic 0x00000000 adler trailer, so uncompress2 ALWAYS reports
+         * a bad-adler Z_DATA_ERROR on them. The data is fully inflated by
+         * then (produced bytes) — for the EMPTY payload produced is 0, which
+         * is a legitimate result, so accept produced >= 0. gunzip's own
+         * crc32 + isize checks still validate the output against corruption. */
+        if (rc == -3 && accept_bad_adler) { *out = dest; *out_len = (size_t)produced; return 0; }
         free(dest);
         return rc;
     }
